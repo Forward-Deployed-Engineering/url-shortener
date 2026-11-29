@@ -12,6 +12,7 @@ The repository is structured the way a Forward Deployed Engineering (FDE) engage
 * **[Statement of Work (SOW)](docs/SOW.md)** — Phased scope, explicit exclusions, deliverables, and objective acceptance criteria (Phases 0–3).
 * **[Requirements & Capacity Model](docs/capacity-and-requirements.md)** — Journeys, traffic/storage/bandwidth/cache/keyspace derivations with every added assumption named, and SLOs.
 * **[Architecture: Phase 1 vs. Phase 2](docs/architecture/phase-1-vs-phase-2.md)** — Baseline and production ASCII diagrams, evolution matrix, alias-to-shard routing, online `4 -> 6` expansion protocol, and enumeration risk analysis.
+* **[Phase 1 State Machine & Buildout Blueprint](src/url_shortener/phase1/phase-1-state-machine.md)** — Detailed ASCII state machines for `create`, `resolve`, table/slot immutability, HTTP status mappings, and module boundaries.
 * **Architecture Decision Records (`docs/adr/`):**
   * [0001 — Language and Runtime Selection](docs/adr/0001-language-and-runtime.md)
   * [0002 — Phase 1 Normalization and Open Addressing](docs/adr/0002-phase1-normalization-and-open-addressing.md)
@@ -90,25 +91,60 @@ url-shortener/
 │   └── adr/                                   # Architecture Decision Records (0001–0006)
 ├── src/
 │   └── url_shortener/
-│       └── __init__.py
+│       ├── __init__.py
+│       └── phase1/                            # Phase 1 zero-dependency in-memory core
+│           ├── phase-1-state-machine.md       # Phase 1 state machines & buildout blueprint
+│           ├── __init__.py
+│           ├── errors.py
+│           ├── normalizer.py
+│           ├── codec.py
+│           ├── table.py
+│           └── http_server.py
+├── scripts/
+│   └── benchmark_phase1.py                    # Reproducible 100,000-slot stress benchmark
 └── tests/
-    └── test_smoke.py
+    ├── test_smoke.py
+    └── phase1/                                # Unit, collision, HTTP, and 100k scale tests
 ```
 
 ---
 
-## Quickstart (Phase 0 Scaffold)
+## Quickstart (Phase 1)
 
-Requires **Python 3.12+**.
+Requires **Python 3.12+** (zero third-party runtime dependencies).
 
-Run the zero-dependency smoke check directly with the standard library:
+Run the full test suite (unit, forced-collision, HTTP integration, and 100,000-slot scale tests):
 
 ```powershell
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
 ```
 
-Or install in editable mode with dev tooling (`pytest`, `hypothesis`, `mypy`, `ruff`):
+Run the reproducible 100,000-slot stress & latency benchmark:
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts/benchmark_phase1.py
+```
+
+Start the local Phase 1 HTTP server:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m url_shortener.phase1.http_server --host 127.0.0.1 --port 8000
+```
+
+Example requests:
+
+```powershell
+# Create a short code (201 Created on first insert, 200 OK on idempotent repeat)
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/shorten -ContentType "application/json" -Body '{"url":"HTTPS://Example.COM:443/docs/../guide"}'
+
+# Resolve a short code (302 Found with Location header, or 404 Not Found)
+curl.exe -i http://127.0.0.1:8000/<code>
+```
+
+Optional: install in editable mode with dev tooling (`pytest`, `hypothesis`, `mypy`, `ruff`):
 
 ```powershell
 python -m venv .venv
