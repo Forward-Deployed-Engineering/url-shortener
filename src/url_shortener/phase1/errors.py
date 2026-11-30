@@ -1,12 +1,10 @@
 """Transport-agnostic domain exceptions for Phase 1."""
 
-
-class Phase1Error(Exception):
-    """Base exception for all Phase 1 URL shortener domain errors."""
+from url_shortener.common.errors import InvalidUrlError, UrlShortenerError
 
 
-class InvalidUrlError(Phase1Error):
-    """Raised when an input URL fails HTTP(S) validation or normalization."""
+class Phase1Error(UrlShortenerError):
+    """Base exception for Phase 1 URL shortener domain errors."""
 
 
 class CapacityExhaustedError(Phase1Error):
@@ -15,3 +13,11 @@ class CapacityExhaustedError(Phase1Error):
 
 class ShortCodeNotFoundError(Phase1Error):
     """Raised when a short code is malformed, out of bounds, or points to an empty slot."""
+
+
+__all__ = [
+    "CapacityExhaustedError",
+    "InvalidUrlError",
+    "Phase1Error",
+    "ShortCodeNotFoundError",
+]

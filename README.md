@@ -13,6 +13,7 @@ The repository is structured the way a Forward Deployed Engineering (FDE) engage
 * **[Requirements & Capacity Model](docs/capacity-and-requirements.md)** — Journeys, traffic/storage/bandwidth/cache/keyspace derivations with every added assumption named, and SLOs.
 * **[Architecture: Phase 1 vs. Phase 2](docs/architecture/phase-1-vs-phase-2.md)** — Baseline and production ASCII diagrams, evolution matrix, alias-to-shard routing, online `4 -> 6` expansion protocol, and enumeration risk analysis.
 * **[Phase 1 State Machine & Buildout Blueprint](src/url_shortener/phase1/phase-1-state-machine.md)** — Detailed ASCII state machines for `create`, `resolve`, table/slot immutability, HTTP status mappings, and module boundaries.
+* **[Phase 2 State Machine & Testing Blueprint](src/url_shortener/phase2/phase-2-state-machine.md)** — Production ASCII state machines (authenticated creates, `Idempotency-Key`, `link_version` CAS, `404`/`410` lifecycle, bounded hot cache, async analytics) and 3-layer testing/Docker Compose/`k6` plan.
 * **Architecture Decision Records (`docs/adr/`):**
   * [0001 — Language and Runtime Selection](docs/adr/0001-language-and-runtime.md)
   * [0002 — Phase 1 Normalization and Open Addressing](docs/adr/0002-phase1-normalization-and-open-addressing.md)
@@ -92,19 +93,36 @@ url-shortener/
 ├── src/
 │   └── url_shortener/
 │       ├── __init__.py
-│       └── phase1/                            # Phase 1 zero-dependency in-memory core
-│           ├── phase-1-state-machine.md       # Phase 1 state machines & buildout blueprint
+│       ├── common/                            # Shared RFC 3986 normalizer & root errors
+│       │   ├── __init__.py
+│       │   ├── errors.py
+│       │   └── normalizer.py
+│       ├── phase1/                            # Phase 1 zero-dependency in-memory core
+│       │   ├── phase-1-state-machine.md       # Phase 1 state machines & buildout blueprint
+│       │   ├── __init__.py
+│       │   ├── errors.py
+│       │   ├── normalizer.py
+│       │   ├── codec.py
+│       │   ├── table.py
+│       │   └── http_server.py
+│       └── phase2/                            # Phase 2 production link engine (Layer 1 ready)
+│           ├── phase-2-state-machine.md       # Phase 2 state machines & 3-layer test blueprint
 │           ├── __init__.py
 │           ├── errors.py
-│           ├── normalizer.py
-│           ├── codec.py
-│           ├── table.py
-│           └── http_server.py
+│           ├── models.py
+│           ├── alias_generator.py
+│           ├── ports.py
+│           ├── storage_mem.py
+│           ├── cache.py
+│           ├── analytics.py
+│           └── service.py
 ├── scripts/
 │   └── benchmark_phase1.py                    # Reproducible 100,000-slot stress benchmark
 └── tests/
     ├── test_smoke.py
-    └── phase1/                                # Unit, collision, HTTP, and 100k scale tests
+    ├── phase1/                                # Unit, collision, HTTP, and 100k scale tests
+    └── phase2/
+        └── unit/                              # Layer 1 unit, CAS concurrency & stateful tests
 ```
 
 ---
@@ -113,11 +131,18 @@ url-shortener/
 
 Requires **Python 3.12+** (zero third-party runtime dependencies).
 
-Run the full test suite (unit, forced-collision, HTTP integration, and 100,000-slot scale tests):
+Run the full test suite (Phase 1 unit/collision/HTTP/100k scale + Phase 2 Layer 1 unit/CAS/stateful tests):
 
 ```powershell
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
+```
+
+Run only Phase 2 Layer 1 tests (fast millisecond suite, zero external infrastructure):
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests/phase2/unit -v
 ```
 
 Run the reproducible 100,000-slot stress & latency benchmark:
